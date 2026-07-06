@@ -165,14 +165,46 @@ async def _run_coordinator(purchase_request: dict) -> dict[str, Any]:
         )
         from backend.agents.schemas import PurchaseRequest
 
+        # Map frontend UI category and department to valid backend seed data
+        cat_map = {
+            "Enterprise Server Racks": "electronics",
+            "Lab Centrifuges": "electronics",
+            "Autonomous Delivery Drones": "electronics",
+            "Cleanroom Air Filtration": "raw_materials",
+            "Tactical Robotics Systems": "electronics",
+        }
+        dept_map = {
+            "R&D Operations": "operations",
+            "Global Logistics": "logistics",
+            "IT Infrastructure": "engineering",
+            "Facilities & Estates": "operations",
+            "Security & Intelligence": "procurement",
+        }
+
+        raw_cat = purchase_request.get("category", "electronics")
+        category = cat_map.get(raw_cat, raw_cat)
+        if category not in ["electronics", "raw_materials", "packaging"]:
+            category = "electronics"
+
+        raw_dept = purchase_request.get("department", "procurement")
+        department = dept_map.get(raw_dept, raw_dept)
+        if department not in ["procurement", "engineering", "operations", "logistics"]:
+            department = "procurement"
+
+        sku = "SKU-1001"
+        if category == "raw_materials":
+            sku = "SKU-2001"
+        elif category == "packaging":
+            sku = "SKU-3001"
+
         # Build PurchaseRequest from the incoming dict
         pr = PurchaseRequest(
-            category=purchase_request.get("category", "electronics"),
+            category=category,
             quantity=purchase_request.get("quantity", 100),
-            department=purchase_request.get("department", "procurement"),
+            department=department,
             required_date=purchase_request.get("required_date", "2026-08-15"),
             warehouse_name=purchase_request.get("warehouse_name", "Central Distribution Hub"),
-            sku=purchase_request.get("sku", "SKU-1001"),
+            sku=sku,
             purchase_id=purchase_request.get("purchase_id"),
         )
 
@@ -281,12 +313,82 @@ async def list_suppliers():
 async def get_department_budget(department: str):
     """Return budget info for a specific department."""
     try:
-        budget = get_budget(department)
+        # Map frontend UI department to database value
+        dept_map = {
+            "R&D Operations": "operations",
+            "Global Logistics": "logistics",
+            "IT Infrastructure": "engineering",
+            "Facilities & Estates": "operations",
+            "Security & Intelligence": "procurement",
+        }
+        db_dept = dept_map.get(department, department)
+        budget = get_budget(db_dept)
         if budget is None:
-            return {"status": "not_found", "error": f"No budget found for '{department}'"}
+            return {"status": "not_found", "error": f"No budget found for '{department}' (mapped to '{db_dept}')"}
         return {"status": "success", "data": budget}
     except Exception as e:
         logger.exception("Failed to get budget")
+        return {"status": "error", "error": str(e)}
+
+
+class SimulateDelayRequest(BaseModel):
+    supplier_name: str
+    event_type: str = "port_congestion"
+    description: str = "Logistics exception: Port strike delay affects shipping routes."
+    delay_days: int = 15
+
+
+@app.post("/api/simulate-delay")
+async def api_simulate_delay(request: SimulateDelayRequest):
+    """
+    Simulate a supplier delay by adding an active delay event in the database.
+    """
+    try:
+        from backend.db import get_supplier_by_name, simulate_supplier_delay
+        
+        # Look up supplier by name (e.g. from what the agent returned, like "EuroTech Parts")
+        supplier = get_supplier_by_name(request.supplier_name)
+        if supplier is None:
+            # Try a fuzzy lookup or fallback
+            from backend.db import get_all_suppliers
+            suppliers = get_all_suppliers()
+            if not suppliers:
+                return {"status": "error", "error": "No suppliers found in database."}
+            # Look for supplier that matches part of the name
+            for s in suppliers:
+                if request.supplier_name.lower() in s["name"].lower() or s["name"].lower() in request.supplier_name.lower():
+                    supplier = s
+                    break
+            if supplier is None:
+                # Default fallback to first supplier
+                supplier = suppliers[0]
+        
+        res = simulate_supplier_delay(
+            supplier_id=supplier["id"],
+            event_type=request.event_type,
+            description=request.description,
+            delay_days=request.delay_days
+        )
+        logger.info("Injected simulated delay for supplier %s (ID %s)", supplier["name"], supplier["id"])
+        return {"status": "success", "data": res, "supplier_name": supplier["name"]}
+    except Exception as e:
+        logger.exception("Failed to simulate delay")
+        return {"status": "error", "error": str(e)}
+
+
+@app.post("/api/reset")
+async def api_reset():
+    """
+    Reset the database by wiping it and re-seeding the initial mock data.
+    This resolves/removes any simulated delays.
+    """
+    try:
+        from backend.db import init_and_seed
+        init_and_seed(force_reseed=True)
+        logger.info("Database successfully reset and re-seeded.")
+        return {"status": "success", "message": "Database reset and re-seeded successfully."}
+    except Exception as e:
+        logger.exception("Failed to reset database")
         return {"status": "error", "error": str(e)}
 
 

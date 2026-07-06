@@ -122,7 +122,6 @@ export const ProcurementProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [activeConnections, setActiveConnections] = useState<string[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Keep track of timeout IDs to cancel if resetting or re-running
   const timeoutsRef = useRef<number[]>([]);
 
   const clearAllTimeouts = () => {
@@ -196,8 +195,6 @@ export const ProcurementProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setRecommendation(initialRecommendation);
     setTimeline([]);
     setActiveConnections([]);
-    
-    // Set all agents to waiting
     setAgents(defaultAgents);
 
     const scheduleStep = (fn: () => void, delay: number) => {
@@ -266,7 +263,6 @@ export const ProcurementProvider: React.FC<{ children: React.ReactNode }> = ({ c
       });
       setActiveConnections(['coordinator-finance', 'coordinator-warehouse', 'coordinator-risk']);
       
-      // Initialize parallel agents in Thinking
       updateAgentState('finance', {
         status: 'thinking',
         reasoning: `Verifying budget constraints. Total requested: $248,000. Department budget cap: $${missionData.budget}.`,
@@ -417,7 +413,7 @@ export const ProcurementProvider: React.FC<{ children: React.ReactNode }> = ({ c
     // Step 3: Risk Agent updates risk score to High and recommends alternative supplier
     scheduleStep(() => {
       updateAgentState('risk', {
-        status: 'completed', // Completed analyzing
+        status: 'completed',
         mcpCalls: ['recommend_alternative_supplier()'],
         reasoning: 'Quantum Dynamics risk factor escalated to HIGH. Recommending immediate replanning. Primary alternative recommended: Apex Logistics.',
       });
@@ -538,7 +534,7 @@ export const ProcurementProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setActiveConnections([]);
     }, 13000);
 
-  }, [mission, addToast]);
+  }, [mission, suppliers, addToast]);
 
   const setRecommendationDecision = useCallback((decision: 'approved' | 'rejected') => {
     setRecommendation(prev => ({ ...prev, decision }));
