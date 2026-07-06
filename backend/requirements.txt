@@ -1,0 +1,37 @@
+# ProcureMind — backend requirements
+#
+# Install with:
+#   pip install -r requirements.txt
+#
+# Grouped by role in the architecture so it's clear what each dependency is
+# for. Versions are pinned to what's been built and tested against, not
+# left floating — reproducibility matters more than always-latest for a
+# hackathon build under time pressure.
+
+# --- Agent orchestration (Google Agent Development Kit) --------------------
+# [mcp] extra pulls in ADK's MCPToolset client dependencies, needed for the
+# Coordinator/Supplier/Finance/Warehouse/Risk agents to connect to our MCP
+# servers.
+google-adk[mcp]==2.3.0
+
+# --- Model Context Protocol SDK ---------------------------------------------
+# Used directly to BUILD the MCP servers themselves (supplier_mcp.py,
+# finance_mcp.py, warehouse_mcp.py, risk_mcp.py) via mcp.server.fastmcp.
+mcp==1.28.1
+
+# --- Web/API layer -----------------------------------------------------------
+fastapi==0.139.0
+uvicorn[standard]==0.50.2   # [standard] adds websockets + uvloop for the live agent-event stream
+python-multipart==0.0.32    # form/file parsing for FastAPI endpoints
+websockets==15.0.1          # explicit pin: powers the live Agent Status / Reasoning Panel stream
+                            # (capped <16 — google-adk 2.3.0 requires websockets<16,>=15.0.1)
+
+# --- Data validation ----------------------------------------------------------
+pydantic==2.13.4            # shared request/response schemas (schemas.py)
+pydantic-settings==2.14.2   # typed env-based config (API keys, DB path, etc.)
+
+# --- Configuration -------------------------------------------------------------
+python-dotenv==1.2.2        # loads .env for local dev (GOOGLE_API_KEY, etc.)
+
+# --- Note on SQLite ------------------------------------------------------------
+# db.py uses Python's built-in sqlite3 module — no separate package needed.
